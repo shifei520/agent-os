@@ -4,6 +4,8 @@
  */
 import "dotenv/config";
 import { startBot } from "./im/lark";
+import { extractResourceKeys, resolveMentions } from "./im/message-parser";
+import { join } from "node:path";
 
 const appId = process.env.BOT_A_APP_ID;
 const appSecret = process.env.BOT_A_APP_SECRET;
@@ -20,14 +22,32 @@ startBot({
   appSecret,
   onMessage: async (msg, bot) => {
     console.log(
-      `[收到] chat=${msg.chatId} type=${msg.chatType} sender=${msg.senderOpenId} 内容: ${msg.text}`,
+      `[收到] chat=${msg.chatId} threadId=${msg.threadId} rootId=${msg.rootId} sender=${msg.senderOpenId}`,
     );
-    // const replyId = await bot.reply(msg.messageId, `收到：${msg.text}`);
+    const resources = extractResourceKeys(msg.messageType, msg.rawContent);
+    for (const resource of resources) {
+      try {
+        const savePath = await bot.downloadResource(
+          msg.messageId,
+          resource.key,
+          resource.type,
+          join("data", "downloads"),
+          resource.fileName,
+        );
+        console.log(`  [下载] ${resource.type} → ${savePath}`);
+      } catch (e) {
+        console.error(`  [下载失败] ${resource.key}:`, (e as Error).message);
+      }
+    }
+
+    const hasThread = !!msg.rootId || !!msg.threadId;
+    const resolvedText = resolveMentions(msg.text, msg.mentions);
     const replyId = await bot.reply(
       msg.messageId,
-      `<at user_id="${process.env.OWNER_OPEN_ID}"></at> 收到，这条是点名回复`,
+      `收到：${resolvedText}`,
+      hasThread,
     );
 
-    console.log(`[已回] message_id=${replyId}`);
+    console.log(`[已回] message_id=${replyId} inThread=${hasThread}`);
   },
 });
