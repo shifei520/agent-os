@@ -6,6 +6,7 @@ import { Mention, parseMentions, ResourceType } from "./message-parser";
 import { getHeader, resourceExtension } from "./utils";
 import { join } from "node:path";
 import { existsSync, mkdirSync } from "node:fs";
+import type { CardJson } from "./card";
 
 export interface IncomingMessage {
   messageId: string;
@@ -17,7 +18,7 @@ export interface IncomingMessage {
   threadId: string;
   rootId: string;
   mentions: Mention[];
-  rawContent: any
+  rawContent: any;
 }
 
 export interface BotOptions {
@@ -33,6 +34,12 @@ export interface Bot {
     text: string,
     replyInThread?: boolean,
   ) => Promise<string | undefined>;
+  replyCard: (
+    messageId: string,
+    card: CardJson,
+    replyInThread?: boolean,
+  ) => Promise<string | undefined>;
+  updateCard: (messageId: string, card: CardJson) => Promise<void>;
   downloadResource: (
     messageId: string,
     fileKey: string,
@@ -77,6 +84,23 @@ export function startBot(opts: BotOptions): Bot {
       });
       return res.data?.message_id;
     },
+    async replyCard(messageId, card, replyInThread) {
+      const res = await client.im.v1.message.reply({
+        path: { message_id: messageId },
+        data: {
+          msg_type: "interactive",
+          content: JSON.stringify(card),
+          ...(replyInThread ? { reply_in_thread: true } : {}),
+        },
+      });
+      return res.data?.message_id;
+    },
+    async updateCard(messageId, card) {
+      await client.im.v1.message.patch({
+        path: { message_id: messageId },
+        data: { content: JSON.stringify(card) },
+      });
+    },
     async downloadResource(
       message_id: string,
       fileKey: string,
@@ -117,7 +141,7 @@ export function startBot(opts: BotOptions): Bot {
         threadId: m.thread_id ?? "",
         rootId: m.root_id ?? "",
         mentions: parseMentions(m.mentions),
-        rawContent: m.content
+        rawContent: m.content,
       };
       await onMessage(msg, bot);
     },
