@@ -120,4 +120,14 @@ export class ThrottledCardUpdater {
         if (this.pendingCard && !this.closed) this.schedule();
       });
   }
+
+  async cancel(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = undefined;
+    this.pendingCard = undefined;
+    await this.updateChain;
+  }
+
 }
